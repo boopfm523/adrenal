@@ -244,6 +244,27 @@ def test_named_afternoon_shorthand_selects_only_named_medication(
     assert candidates[0].amount == Decimal("5")
 
 
+def test_named_morning_shorthand_selects_only_named_prednisone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prednisone = _medication("Prednisone", "prednisone")
+    other = _medication("Hydrocortisone tablet", "hydrocortisone tablet")
+    reply, candidates, _ = _resolve(
+        monkeypatch,
+        "I took my morning prednisone.",
+        sent_at=datetime(2026, 8, 23, 11, 5, tzinfo=UTC),  # 07:05 EDT
+        slots=[
+            _slot(prednisone, "5", clock=time(7), sort_order=1),
+            _slot(other, "15", clock=time(7), sort_order=2),
+        ],
+    )
+
+    assert reply is not None and reply.text == "confirmation draft"
+    assert len(candidates) == 1
+    assert candidates[0].medication_name == "Prednisone"
+    assert candidates[0].amount == Decimal("5")
+
+
 def test_evening_wording_supports_a_future_three_times_daily_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

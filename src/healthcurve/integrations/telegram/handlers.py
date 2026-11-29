@@ -167,7 +167,7 @@ _PLANNED_DOSE_PHRASE: Final = re.compile(
 _PLANNED_DOSE_TERMS: Final = re.compile(
     r"\b(?:regular|scheduled|morning|afternoon|evening|night|dose|doses|meds?|"
     r"medication|medicine|hydrocortisone|fludrocortisone|fludrocortidone|"
-    r"flugercortisone|florinef)\b",
+    r"flugercortisone|florinef|prednisone)\b",
     re.IGNORECASE,
 )
 _PLANNED_DOSE_NEGATION: Final = re.compile(
@@ -190,6 +190,7 @@ _PLAN_MEDICATION_ALIASES: Final[dict[str, tuple[str, ...]]] = {
         "flugercortisone",
         "florinef",
     ),
+    "prednisone": ("prednisone",),
 }
 _BEADS_LIST_PHRASE: Final = re.compile(
     r"^(?:please\s+)?(?:show|give|send|get|tell)\s+(?:me\s+)?(?:the\s+)?"
