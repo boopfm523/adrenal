@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
@@ -24,6 +25,8 @@ from healthcurve.operations.retention import OffsiteSettings, OffsiteWriter, Rem
 PROVIDER: Final = "rclone-google-drive"
 REMOTE_KEY: Final = re.compile(r"^[a-z][a-z0-9-]{0,62}:[^\x00-\x1f\x7f]+$")
 SIDECAR_SUFFIX: Final = ".hc-sha256.json"
+CREDENTIAL_FILE_ENV: Final = "HC_BACKUP_OFFSITE_CREDENTIAL_FILE"
+WRITABLE_COPY_DIR_ENV: Final = "HC_BACKUP_OFFSITE_CREDENTIAL_WRITABLE_DIR"
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
@@ -163,6 +166,27 @@ class RcloneDriveWriter(OffsiteWriter):
             return self._runner([*self._base(), *args])
         except (OSError, subprocess.SubprocessError) as exc:
             raise BackupError("offsite_transport_failed") from exc
+
+
+def materialize_writable_credential_copy(env: MutableMapping[str, str] | None = None) -> None:
+    """Copy a read-only rclone credential file into a writable, container-local path.
+
+    rclone rewrites its config file with the refreshed Google OAuth access token after
+    every call. The host credential file is mounted read-only on purpose, so without
+    this copy every single invocation spends several seconds retrying a doomed save and
+    forces a full token refresh instead of reusing the cached one. The copy lives on a
+    tmpfs mount local to this container; the host secret is never written to.
+    """
+    values = os.environ if env is None else env
+    writable_dir = values.get(WRITABLE_COPY_DIR_ENV, "").strip()
+    source_value = values.get(CREDENTIAL_FILE_ENV, "").strip()
+    if not writable_dir or not source_value:
+        return
+    target = Path(writable_dir) / Path(source_value).name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source_value, target)
+    target.chmod(0o600)
+    values[CREDENTIAL_FILE_ENV] = str(target)
 
 
 def writer_from_settings(settings: OffsiteSettings) -> OffsiteWriter | None:

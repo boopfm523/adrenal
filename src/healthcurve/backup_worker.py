@@ -22,7 +22,10 @@ from healthcurve.operations.backup_jobs import (
     schedule_nightly,
 )
 from healthcurve.operations.jobs import JobQueueError
-from healthcurve.operations.rclone_drive import writer_from_settings
+from healthcurve.operations.rclone_drive import (
+    materialize_writable_credential_copy,
+    writer_from_settings,
+)
 
 log = get_logger(__name__)
 _stop = threading.Event()
@@ -38,6 +41,16 @@ def main() -> int:
     configure_logging(json_output=settings.environment is not Environment.DEV)
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
+    try:
+        materialize_writable_credential_copy()
+    except OSError:
+        log.error(
+            "backup offsite credential copy failed",
+            task=BACKUP_TASK,
+            reason_code="offsite_credential_copy_failed",
+            outcome="stopped",
+        )
+        return 2
     try:
         config = ScheduledBackupConfig.from_env()
     except JobQueueError as exc:

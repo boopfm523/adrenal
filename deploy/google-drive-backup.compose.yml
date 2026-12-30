@@ -8,8 +8,17 @@ services:
       HC_BACKUP_OFFSITE_PROVIDER: rclone-google-drive
       HC_BACKUP_OFFSITE_DESTINATION: "healthcurve-drive:HealthCurve Backups"
       HC_BACKUP_OFFSITE_CREDENTIAL_FILE: /run/secrets/rclone.conf
+      # rclone rewrites its config with the refreshed OAuth token after every call; the
+      # host secret above is read-only on purpose, so the worker copies it once at
+      # startup into this tmpfs path and uses the copy instead. See docs/backup-runbook.md.
+      HC_BACKUP_OFFSITE_CREDENTIAL_WRITABLE_DIR: /run/rclone-writable
     volumes:
       - type: bind
         source: ${HC_RCLONE_CONFIG_FILE_HOST:?set HC_RCLONE_CONFIG_FILE_HOST}
         target: /run/secrets/rclone.conf
         read_only: true
+    # Appended to the base file's /work tmpfs. Keep the explicit owner and mode: without
+    # them Docker remounts the path root-owned 0755 when the container restarts, and the
+    # worker (uid 10001) can no longer copy the credential (hc-6tsh).
+    tmpfs:
+      - /run/rclone-writable:uid=10001,gid=10001,mode=0700

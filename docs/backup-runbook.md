@@ -151,6 +151,17 @@ private destination `HealthCurve Backups`. It mounts the config read-only only i
 the dedicated backup worker. The API, Telegram worker, document worker, and general
 job worker do not receive the OAuth token or backup recipient.
 
+Because the host config is read-only, the worker cannot let rclone persist a refreshed
+Google OAuth access token back into it. At startup it copies the file once into a
+tmpfs path local to the container (`HC_BACKUP_OFFSITE_CREDENTIAL_WRITABLE_DIR`) and
+uses that copy for every rclone call; the host secret itself is never written to.
+The tmpfs entry must keep its explicit `uid`, `gid` and `mode`: without them Docker
+remounts it root-only when the container restarts, and the worker stops with
+`offsite_credential_copy_failed` before making any backup, local or offsite.
+Without this copy, rclone retries the doomed save on every single call (several
+seconds each) and cannot cache the access token, which showed up as intermittent
+`offsite_transport_failed` job failures.
+
 ### Replace rclone's retiring shared OAuth client
 
 Rclone 1.75 reports that its shared Google Drive client will stop working during 2026.

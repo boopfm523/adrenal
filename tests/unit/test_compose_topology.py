@@ -211,3 +211,16 @@ def test_accepts_isolated_garmin_worker_and_rejects_secret_expansion() -> None:
     assert "garmin-worker must use only hc-garmin" in errors
     assert "garmin-worker may mount only its token directory" in errors
     assert "garmin-worker must not receive HC_TELEGRAM_BOT_TOKEN" in errors
+
+
+def test_backup_worker_credential_copy_mount_survives_container_restarts() -> None:
+    """hc-6tsh: a tmpfs without an owner and mode comes back root-only on restart."""
+    root = Path(__file__).resolve().parents[2]
+    overlay = yaml.safe_load(
+        (root / "deploy/google-drive-backup.compose.yml").read_text(encoding="utf-8")
+    )
+    worker = overlay["services"]["backup-worker"]
+    target = worker["environment"]["HC_BACKUP_OFFSITE_CREDENTIAL_WRITABLE_DIR"]
+
+    assert f"{target}:uid=10001,gid=10001,mode=0700" in worker["tmpfs"]
+    assert all(volume["target"] != target for volume in worker["volumes"])

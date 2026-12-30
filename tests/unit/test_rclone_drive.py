@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from healthcurve.operations.backup import BackupError
-from healthcurve.operations.rclone_drive import RcloneDriveWriter, writer_from_settings
+from healthcurve.operations.rclone_drive import (
+    RcloneDriveWriter,
+    materialize_writable_credential_copy,
+    writer_from_settings,
+)
 from healthcurve.operations.retention import OffsiteSettings, RemoteObject
 
 
@@ -112,6 +116,34 @@ def test_conflicts_invalid_paths_and_transport_fail_closed(tmp_path: Path) -> No
     with pytest.raises(BackupError, match=r"^offsite_transport_failed$") as error:
         writer.head(key)
     assert "credential" not in str(error.value)
+
+
+def test_materialize_writable_credential_copy_preserves_source_and_narrows_mode(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "secrets" / "rclone.conf"
+    source.parent.mkdir()
+    source.write_text("synthetic-token", encoding="utf-8")
+    source.chmod(0o400)
+    writable_dir = tmp_path / "writable"
+    env = {
+        "HC_BACKUP_OFFSITE_CREDENTIAL_FILE": str(source),
+        "HC_BACKUP_OFFSITE_CREDENTIAL_WRITABLE_DIR": str(writable_dir),
+    }
+
+    materialize_writable_credential_copy(env)
+
+    copy = writable_dir / "rclone.conf"
+    assert copy.read_text(encoding="utf-8") == "synthetic-token"
+    assert copy.stat().st_mode & 0o777 == 0o600
+    assert source.stat().st_mode & 0o777 == 0o400
+    assert env["HC_BACKUP_OFFSITE_CREDENTIAL_FILE"] == str(copy)
+
+
+def test_materialize_writable_credential_copy_is_noop_without_writable_dir() -> None:
+    env = {"HC_BACKUP_OFFSITE_CREDENTIAL_FILE": "/run/secrets/rclone.conf"}
+    materialize_writable_credential_copy(env)
+    assert env == {"HC_BACKUP_OFFSITE_CREDENTIAL_FILE": "/run/secrets/rclone.conf"}
 
 
 def test_factory_is_disabled_by_default_and_rejects_unknown_provider(tmp_path: Path) -> None:
